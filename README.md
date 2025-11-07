@@ -37,7 +37,7 @@ This procedure is the only way a new booking should be made. It takes a user, st
 
 This query is the heart of the concurrency check:
 
-```sql
+
 -- Find a slot that is NOT in the set of busy slots
 SELECT s.Slot_ID INTO v_slot_id
 FROM Charging_Slot s
@@ -54,7 +54,6 @@ LIMIT 1;
 2. sp_ProcessPayment (Billing)
 This procedure handles the checkout process. It calculates the total cost, creates a record in the Payment table, and updates the Reservation status to 'Paid'. The update to the reservation table is what fires the automation triggers.
 
-SQL
 
 -- This multi-step process is wrapped in a transaction
 START TRANSACTION;
@@ -122,7 +121,6 @@ After setup, run the queries from STEP 5 in the script one by one to see the sys
 
 Demo 1: Check available slots
 
-SQL
 
 -- Show all *Available* slots at 'Gharuan SuperCharge'
 SELECT s.Slot_ID, s.Status, s.Energy_Capacity
@@ -131,7 +129,6 @@ JOIN Charging_Station cs ON s.Station_ID = cs.Station_ID
 WHERE cs.Station_Name = 'Gharuan SuperCharge' AND s.Status = 'Available';
 Demo 2: Make a successful reservation
 
-SQL
 
 -- Book a slot for User 1 at Station 1 from 3-4 PM
 CALL sp_MakeReservation(1, 1, TIMESTAMP(CURDATE(), '15:00:00'), TIMESTAMP(CURDATE(), '16:00:00'), @msg);
@@ -140,7 +137,7 @@ Result: Reservation successful for Slot ID: 1
 
 Demo 3: See the trigger in action
 
-SQL
+
 
 -- Check the slot status. The 'trg_after_booking_insert' trigger has fired.
 SELECT Slot_ID, Station_ID, Status FROM Charging_Slot WHERE Slot_ID = 1;
@@ -148,7 +145,7 @@ Result: The status for Slot 1 will now be Booked.
 
 Demo 4: Test the concurrency logic
 
-SQL
+
 
 -- Try to book another slot at the *same station* and *overlapping time*
 CALL sp_MakeReservation(2, 1, TIMESTAMP(CURDATE(), '15:30:00'), TIMESTAMP(CURDATE(), '16:30:00'), @msg);
@@ -157,7 +154,7 @@ Result: The procedure will intelligently book the next available slot (Reservati
 
 Demo 5: Process a payment and see all triggers fire
 
-SQL
+
 
 -- Complete Reservation 1's payment
 CALL sp_ProcessPayment(1, 25.5, 'UPI', @msg);
@@ -174,7 +171,7 @@ trg_after_payment_update_energy fired: Energy_Record table now shows 25.50 units
 
 Demo 6: Check the analytics
 
-SQL
+
 
 -- Check the daily analytics data
 SELECT * FROM Energy_Record WHERE Station_ID = 1 AND `Date` = CURDATE();
