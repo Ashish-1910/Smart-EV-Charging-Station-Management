@@ -1,47 +1,43 @@
-Smart EV Charging Station - Database Backend
+# Smart EV Charging Station - Database Backend
 
-A complete, standalone MySQL database backend for a Smart EV Charging Station Management System. This project uses advanced SQL features like Stored Procedures, Triggers, and Transactions to create a robust, automated, and concurrency-safe system.
+![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
+
+A complete, standalone MySQL database backend for a **Smart EV Charging Station Management System**. This project uses advanced SQL features like Stored Procedures, Triggers, and Transactions to create a robust, automated, and concurrency-safe system.
 
 This is the foundational database layer for a web or mobile application, providing all the necessary data structures and business logic to manage users, reservations, payments, and real-time station analytics.
 
-Key Features
+## Key Features
 
-Automated Reservation System: A stored procedure (sp_MakeReservation) handles new bookings, programmatically preventing all scheduling conflicts and double-bookings.
+* **Automated Reservation System:** A stored procedure (`sp_MakeReservation`) handles new bookings, programmatically preventing all scheduling conflicts and double-bookings.
+* **Transactional Integrity (ACID):** All booking and payment operations are wrapped in transactions (`COMMIT`/`ROLLBACK`) to ensure data integrity. If any part of a booking fails, the entire operation is safely cancelled.
+* **Real-time Slot Automation:** Database triggers instantly update a charging slot's status to `Booked` when a reservation is made (`trg_after_booking_insert`) and back to `Available` once payment is complete (`trg_after_payment_free_slot`).
+* **Live Energy Analytics:** A trigger (`trg_after_payment_update_energy`) automatically aggregates energy consumption data into a separate `Energy_Record` table, providing daily insights for station managers with zero manual effort.
+* **Normalized Relational Schema:** A clean, 6-table schema design ensures data integrity, reduces redundancy, and is easily scalable.
 
-Transactional Integrity (ACID): All booking and payment operations are wrapped in transactions (COMMIT/ROLLBACK) to ensure data integrity. If any part of a booking fails, the entire operation is safely cancelled.
+## Database Schema
 
-Real-time Slot Automation: Database triggers instantly update a charging slot's status to Booked when a reservation is made (trg_after_booking_insert) and back to Available once payment is complete (trg_after_payment_free_slot).
 
-Live Energy Analytics: A trigger (trg_after_payment_update_energy) automatically aggregates energy consumption data into a separate Energy_Record table, providing daily insights for station managers with zero manual effort.
-
-Normalized Relational Schema: A clean, 6-table schema design ensures data integrity, reduces redundancy, and is easily scalable.
-
-Database Schema
 
 The database consists of 6 core tables:
 
-User: Stores customer information (name, vehicle, etc.).
+1.  **`User`**: Stores customer information (name, vehicle, etc.).
+2.  **`Charging_Station`**: Details for each physical station (location, price per unit).
+3.  **`Charging_Slot`**: Individual slots at a station (status, capacity).
+4.  **`Reservation`**: A central junction table linking a `User` to a `Slot` for a specific time.
+5.  **`Payment`**: Records all financial transactions for completed sessions.
+6.  **`Energy_Record`**: An analytics table that stores aggregated daily energy consumption for each station.
 
-Charging_Station: Details for each physical station (location, price per unit).
-
-Charging_Slot: Individual slots at a station (status, capacity).
-
-Reservation: A central junction table linking a User to a Slot for a specific time.
-
-Payment: Records all financial transactions for completed sessions.
-
-Energy_Record: An analytics table that stores aggregated daily energy consumption for each station.
-
-Core Logic Explained
+## Core Logic Explained
 
 The "smart" part of this system is implemented entirely within the database using stored procedures and triggers.
 
-1. sp_MakeReservation (Booking & Concurrency)
+### 1. `sp_MakeReservation` (Booking & Concurrency)
 
-This procedure is the only way a new booking should be made. It takes a user, station, and time as input. Its core logic finds a slot that is not 'Maintenance' and does not have any booking that overlaps with the requested time.
+This procedure is the only way a new booking should be made. It takes a user, station, and time as input. Its core logic finds a slot that is *not* 'Maintenance' and does *not* have any booking that overlaps with the requested time.
 
 This query is the heart of the concurrency check:
 
+```sql
 -- Find a slot that is NOT in the set of busy slots
 SELECT s.Slot_ID INTO v_slot_id
 FROM Charging_Slot s
@@ -55,11 +51,10 @@ WHERE s.Station_ID = p_station_id AND s.Status != 'Maintenance' AND s.Slot_ID NO
       AND r.Payment_Status != 'Failed'
 )
 LIMIT 1;
-
-
 2. sp_ProcessPayment (Billing)
-
 This procedure handles the checkout process. It calculates the total cost, creates a record in the Payment table, and updates the Reservation status to 'Paid'. The update to the reservation table is what fires the automation triggers.
+
+SQL
 
 -- This multi-step process is wrapped in a transaction
 START TRANSACTION;
@@ -74,10 +69,7 @@ SET Payment_Status = 'Paid', Units_Consumed = p_units_consumed
 WHERE Reservation_ID = p_reservation_id;
 
 COMMIT;
-
-
 3. Automation Triggers (Real-time Updates)
-
 Three triggers run automatically in response to data changes:
 
 trg_after_booking_insert:
@@ -99,17 +91,14 @@ Fires: After a Reservation is updated.
 Action: IF NEW.Payment_Status = 'Paid' THEN INSERT INTO Energy_Record ... ON DUPLICATE KEY UPDATE Total_Units_Consumed = Total_Units_Consumed + ...
 
 How to Use & Demonstrate
-
 You can run this entire system in any MySQL-compatible client (like MySQL Workbench, DBeaver, or command line).
 
 1. Requirements
-
 A MySQL Server instance.
 
 A MySQL client.
 
 2. Setup
-
 Clone this repository or download the .sql script.
 
 Open the script in your MySQL client.
@@ -129,51 +118,50 @@ Create the 3 triggers.
 Insert sample data (users, stations, and slots) to get you started.
 
 3. Run the Demonstration
-
 After setup, run the queries from STEP 5 in the script one by one to see the system in action.
 
 Demo 1: Check available slots
+
+SQL
 
 -- Show all *Available* slots at 'Gharuan SuperCharge'
 SELECT s.Slot_ID, s.Status, s.Energy_Capacity
 FROM Charging_Slot s
 JOIN Charging_Station cs ON s.Station_ID = cs.Station_ID
 WHERE cs.Station_Name = 'Gharuan SuperCharge' AND s.Status = 'Available';
-
-
 Demo 2: Make a successful reservation
 
--- Book a slot for Ashish (User 1) at Station 1 from 3-4 PM
+SQL
+
+-- Book a slot for User 1 at Station 1 from 3-4 PM
 CALL sp_MakeReservation(1, 1, TIMESTAMP(CURDATE(), '15:00:00'), TIMESTAMP(CURDATE(), '16:00:00'), @msg);
 SELECT @msg AS 'Reservation_Status';
-
-
 Result: Reservation successful for Slot ID: 1
 
 Demo 3: See the trigger in action
 
+SQL
+
 -- Check the slot status. The 'trg_after_booking_insert' trigger has fired.
 SELECT Slot_ID, Station_ID, Status FROM Charging_Slot WHERE Slot_ID = 1;
-
-
 Result: The status for Slot 1 will now be Booked.
 
 Demo 4: Test the concurrency logic
 
+SQL
+
 -- Try to book another slot at the *same station* and *overlapping time*
 CALL sp_MakeReservation(2, 1, TIMESTAMP(CURDATE(), '15:30:00'), TIMESTAMP(CURDATE(), '16:30:00'), @msg);
 SELECT @msg AS 'Reservation_Status';
-
-
 Result: The procedure will intelligently book the next available slot (Reservation successful for Slot ID: 2). If all slots are busy for that time, it will return No available slots found... and safely ROLLBACK.
 
 Demo 5: Process a payment and see all triggers fire
 
--- Complete Ashish's (Reservation 1) payment
+SQL
+
+-- Complete Reservation 1's payment
 CALL sp_ProcessPayment(1, 25.5, 'UPI', @msg);
 SELECT @msg AS 'Payment_Status';
-
-
 Result: Payment successful! Amount: 382.50
 
 Behind the scenes, three things just happened automatically:
@@ -186,14 +174,13 @@ trg_after_payment_update_energy fired: Energy_Record table now shows 25.50 units
 
 Demo 6: Check the analytics
 
+SQL
+
 -- Check the daily analytics data
 SELECT * FROM Energy_Record WHERE Station_ID = 1 AND `Date` = CURDATE();
-
-
 Result: You will see a record for today with Total_Units_Consumed: 25.50.
 
 Future Scope
-
 This database is the perfect starting point for a full-stack application. Next steps would be:
 
 Build a REST API: Create a RESTful API (e.g., in Node.js, Python/Flask, or Java/Spring Boot) that calls the stored procedures.
@@ -207,5 +194,4 @@ Develop a Front-End: Build a React, Angular, Vue, or mobile (iOS/Android) applic
 IoT Integration: Connect the Status field of a Charging_Slot to real-world hardware signals.
 
 License
-
 This project is licensed under the MIT License.
